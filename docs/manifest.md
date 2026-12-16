@@ -16,12 +16,55 @@ Unknown keys are errors, so a typo shows up at once.
 | `description` | text | no | What the plugin does, in a sentence or two |
 | `homepage` | text | no | Web page for the plugin, such as its repository. Must start with `http://` or `https://` |
 | `repository` | text | no | GitHub repository for the planned updater, in `github:owner/repo` form |
+| `guide` | object | no | Setup guide shown on the plugin's page: an `intro`, numbered `steps` and optional `account` steps. See [Setup guide](#guide) |
 | `version` | text | yes | Your plugin version, in [semver](https://semver.org) form, such as `1.0.0` |
 | `apiVersion` | text | yes | Major protocol version you target. Today: `"1"` |
 | `minHost` | text | yes | Oldest launcher version that can run the plugin, such as `2.0.0` |
 | `entry` | object | yes | The program to start, one path per platform |
 | `contributes` | object | yes | What the plugin adds to the launcher |
 | `permissions` | object | yes | What the plugin may use |
+
+## guide
+
+`guide` tells the user how to set the plugin up. Every key is optional. Text is plain: no
+Markdown or HTML.
+
+| Key | Type | Limit | What it means |
+|---|---|---|---|
+| `intro` | text | 600 characters | Shown above the steps |
+| `steps` | list | 20 steps | Numbered steps. Each step has a `title` (required), a `body` and a `link` |
+| `account` | object | | Holds its own `intro`, `actions` and `steps`, for signing in or linking an account |
+
+A step `link` must start with `https://`.
+
+Inside `account`, `intro` is text shown above the steps (600 characters). `actions` is a list
+of up to 4 command ids. Each id must match an `id` in this plugin's own `contributes.commands`.
+The Account tab shows one button per action; a button runs that command.
+
+If the guide breaks a rule (including an `actions` id that is not a command of this plugin),
+the launcher drops the guide and logs a warning. The plugin still loads.
+
+```json
+"guide": {
+  "intro": "You need a demo account first.",
+  "steps": [
+    { "title": "Open the site", "body": "Go to the demo site and sign up.", "link": "https://demo-site.test" },
+    { "title": "Copy your key", "body": "Paste it into the settings form." }
+  ]
+}
+```
+
+With account actions (the command `import-key` must exist in `contributes.commands`):
+
+```json
+"guide": {
+  "account": {
+    "intro": "If the demo app is installed, press Import key first.",
+    "actions": ["import-key"],
+    "steps": [{ "title": "Paste it here", "body": "Paste the key into the settings form." }]
+  }
+}
+```
 
 ## entry
 
@@ -64,6 +107,7 @@ draw nested objects, so keep every field at the top level.
 |---|---|---|
 | `title` | every field | Label shown in the form. Required |
 | `description` | every field | Help text under the field |
+| `x-ll-help` | every field | Longer help text. The form shows it behind a (?) button. Optional |
 | `default` | every field | Starting value. Required |
 | `examples` | every field | Example values |
 | `enum` | string, number, integer, boolean | The allowed values |

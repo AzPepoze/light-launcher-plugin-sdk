@@ -136,6 +136,28 @@ export interface PluginPermissions {
   exec?: boolean;
 }
 
+export interface PluginGuideStep {
+  title: string;
+  /** at most 1000 characters */
+  body?: string;
+  /** an https URL */
+  link?: string;
+}
+
+export interface PluginGuide {
+  /** at most 600 characters */
+  intro?: string;
+  /** at most 20 steps */
+  steps?: PluginGuideStep[];
+  account?: {
+    /** at most 600 characters, shown above the steps */
+    intro?: string;
+    /** at most 4 command ids of this plugin, shown as buttons above the steps */
+    actions?: string[];
+    steps?: PluginGuideStep[];
+  };
+}
+
 export interface PluginManifest {
   id: string;
   name: string;
@@ -145,6 +167,8 @@ export interface PluginManifest {
   homepage?: string;
   /** GitHub repository for the planned updater, such as github:owner/repo */
   repository?: string;
+  /** setup guide shown on the plugin's page; every part is optional, text is plain */
+  guide?: PluginGuide;
   /** semver */
   version: string;
   /** major protocol version the plugin targets */

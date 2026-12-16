@@ -78,6 +78,7 @@ a top-level property, next to the normal schema keywords.
 | `x-ll-group` | non-empty string | Fields with the same group are drawn together |
 | `x-ll-widget` | `"folder"` or `"file"` | Adds a folder or file picker. String fields only |
 | `x-ll-advanced` | `true` | Hides the field under advanced settings |
+| `x-ll-help` | non-empty string | Longer help text, shown behind a (?) button next to the field |
 
 ```json
 {
@@ -96,6 +97,7 @@ The schema checks the extension values:
 - `x-ll-group` must be a non-empty string.
 - `x-ll-widget` must be `"folder"` or `"file"`, and the field must have `type: "string"`.
 - `x-ll-advanced` must be exactly `true`.
+- `x-ll-help` must be a non-empty string.
 
 > [!WARNING]
 > The settings schema accepts only the keywords in

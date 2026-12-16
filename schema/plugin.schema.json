@@ -46,6 +46,30 @@
       "pattern": "^github:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",
       "description": "GitHub repository for the planned updater, such as github:owner/repo."
     },
+    "guide": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Setup guide shown on the plugin's page. Plain text. Every part is optional.",
+      "properties": {
+        "intro": { "type": "string", "maxLength": 600, "description": "What the user needs before starting." },
+        "steps": { "$ref": "#/$defs/guideSteps" },
+        "account": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Steps for signing in or linking an account.",
+          "properties": {
+            "intro": { "type": "string", "maxLength": 600, "description": "Shown above the steps." },
+            "actions": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "Command ids of this plugin, shown as buttons above the steps. Each must match an id in contributes.commands.",
+              "items": { "type": "string" }
+            },
+            "steps": { "$ref": "#/$defs/guideSteps" }
+          }
+        }
+      }
+    },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
@@ -83,6 +107,21 @@
     }
   },
   "$defs": {
+    "guideSteps": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/guideStep" }
+    },
+    "guideStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "description": "Short name of the step." },
+        "body": { "type": "string", "maxLength": 1000, "description": "What to do in this step." },
+        "link": { "type": "string", "pattern": "^https://", "description": "An https URL the user can open for this step." }
+      }
+    },
     "relativePath": {
       "type": "string",
       "minLength": 1,

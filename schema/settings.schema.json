@@ -46,7 +46,8 @@
         "uniqueItems": { "type": "boolean" },
         "x-ll-group": { "type": "string", "minLength": 1 },
         "x-ll-widget": { "enum": ["folder", "file"] },
-        "x-ll-advanced": { "const": true }
+        "x-ll-advanced": { "const": true },
+        "x-ll-help": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         {
