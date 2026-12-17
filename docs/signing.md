@@ -33,7 +33,7 @@ d1a36ef420c267ae3677b155742e8fea8dc1861e3b7b48ebc262d10908a6a2d4
 ## 1. Create a key pair
 
 ```bash
-bun src/cli/llp.ts keygen --out keys
+llp keygen --out keys
 ```
 
 `keygen` writes two files:
@@ -77,15 +77,15 @@ one trusted public key. Removing a line stops packages signed by that key from i
 Pack first, then sign:
 
 ```bash
-bun src/cli/llp.ts pack --out dist
-bun src/cli/llp.ts sign dist/demo-site-0.1.0.llplugin --key keys/private.pem
+llp pack --out dist
+llp sign dist/demo-site-0.1.0.llplugin --key keys/private.pem
 ```
 
 Without `--out`, `sign` replaces the package atomically. To keep the unsigned package and
 write a new one:
 
 ```bash
-bun src/cli/llp.ts sign dist/demo-site-0.1.0.llplugin \
+llp sign dist/demo-site-0.1.0.llplugin \
   --key keys/private.pem \
   --out dist/demo-site-0.1.0-signed.llplugin
 ```

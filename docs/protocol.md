@@ -26,6 +26,21 @@ The full rules are in [schema/protocol.schema.json](../schema/protocol.schema.js
 | Plugin to launcher | `http.request`, `secrets.*`, `storage.*`, `downloads.enqueue`, `extract`, `library.upsert`, `settings.get`, `browser.assist` |
 | Either way (notifications) | `cancel`, `progress`, `log`, `notify`, `browser.progress`, `browser.waiting` |
 
+## Message flow
+
+```text
+  Launcher                                   Plugin program
+  --------                                   --------------
+  initialize      ------------------------>
+                  <------------------------  result: version, capabilities
+  source.search   ------------------------>
+                  <------------------------  http.request   (plugin asks the host)
+  result: page    ------------------------>
+                  <------------------------  result: games
+  shutdown        ------------------------>
+                  <------------------------  result: null, then the plugin exits
+```
+
 ## Lifecycle
 
 1. The launcher sends `initialize`. The plugin answers with its version and capabilities.
@@ -49,9 +64,9 @@ The full rules are in [schema/protocol.schema.json](../schema/protocol.schema.js
 | `source.prepareDownload` | `source`, `file`, `game` | `url`, `headers`, `filename?`, `size?`, download hints (see below) |
 | `source.checkUpdate` | `source`, `game` | `update` or `null` |
 | `source.sync` | `source` | `games[]` or `SyncStatus` (see below) |
-| `source.listGames` | `source`, `scope`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [List games](list-games.md)) |
-| `source.browse` | `source`, `query?`, `filters?`, `sort?`, `order?`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [Sidebar](sidebar.md)) |
-| `source.listFilters` | `source`, `group`, `query?`, `limit` | `options[]` (see [Sidebar](sidebar.md)) |
+| `source.listGames` | `source`, `scope`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [List the user's games](writing-a-plugin.md#list-the-users-games)) |
+| `source.browse` | `source`, `query?`, `filters?`, `sort?`, `order?`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [Browse with a sidebar](writing-a-plugin.md#browse-with-a-sidebar)) |
+| `source.listFilters` | `source`, `group`, `query?`, `limit` | `options[]` (see [Browse with a sidebar](writing-a-plugin.md#browse-with-a-sidebar)) |
 | `source.authStatus` | `source` | `AuthState` |
 | `source.setCredential` | `source`, `value` | `AuthState` |
 | `source.clearCredential` | `source` | `AuthState` |
@@ -154,7 +169,7 @@ The launcher checks the permission in the manifest before it runs a service.
 | `extract` | `fs` | `archive`, `destination` | `destination` |
 | `library.upsert` | none | `games[]` | `upserted`, `ids` |
 | `settings.get` | none | none | `settings` |
-| `browser.assist` | `browser` | `url`, `timeoutMs?`, `token?` | `capturedUrl`, `filename?`, `size?`, `headers?` |
+| `browser.assist` | `browser` | `url`, `timeoutMs?`, `token?`, `cookies?` | `capturedUrl`, `filename?`, `size?`, `headers?` |
 
 > [!NOTE]
 > `http.request` does the rate limit, the retries and the ETag cache for the plugin.
@@ -193,6 +208,7 @@ The launcher opens the system browser at `url` and waits for a download link.
 | `url` | param | The page to open |
 | `timeoutMs` | param, optional | How long to wait |
 | `token` | param, optional | A string the launcher echoes in `browser.waiting` and `browser.progress` |
+| `cookies` | param, optional | Saved login cookies, each `{ name, value, domain, path? }`. `domain` is a bare host such as `example.com`, with no scheme. `path` defaults to `/` |
 | `capturedUrl` | result | The download link, or `null` when nothing was caught |
 | `filename` | result, optional | The file name the browser reported |
 | `size` | result, optional | The file size in bytes |
@@ -233,9 +249,9 @@ Fill these fields from the plugin's settings so the user chooses where files go.
 example, a `downloadFolder` setting maps to `subfolder`, `installAfterDownload` to
 `install`, `installFolder` to `installSubfolder`, and `deleteArchive` to `deleteArchive`.
 Use `root: "games"` when the user picked a folder in the games folder. Read the settings
-on each call with `ctx.host.settings.get()`, as described in [the README](../README.md).
-The SDK helper `downloadHints` builds these fields from the settings. See
-[Download hints](download-hints.md) for the helper and the folder-name rules.
+on each call with `ctx.host.settings.get()`. The SDK helper `downloadHints` builds these fields
+from the settings. See [Download hints](writing-a-plugin.md#download-hints) for the helper and
+the folder-name rules.
 
 ## Notifications
 
@@ -262,7 +278,7 @@ schema defaults are already applied, so `settings` has the same shape as the res
 The plugin is **not** restarted. Settings can change between calls, so read them on each
 call with `ctx.host.settings.get()`. While a request is running, `ctx.onSettingsChanged(handler)`
 calls `handler` with the new settings. The listener is removed when the request answers.
-See [Settings](settings.md#settingschanged) for the field rules and the `x-ll-*` extensions.
+See [Writing a plugin](writing-a-plugin.md#settings) for how plugins use it, and [Manifest](manifest.md#settings) for the field rules and the `x-ll-*` extensions.
 
 
 ## Cancel and timeouts
@@ -287,6 +303,32 @@ See [Settings](settings.md#settingschanged) for the field rules and the `x-ll-*`
 | -32006 | Not modified | The site answered 304. Keep the old data |
 | -32007 | `invalid_cursor` | The cursor does not match this query, filters, sort and order |
 | -32008 | Auth required | The source needs a key or sign in before it can answer |
+| -32009 | `not_found` | The source has no item for this id or url |
+
+### Source errors
+
+Every `source.*` error carries `error.data.reason`, a hint and an optional action. The plugin throws
+`SourceError` to send them. See [Writing a plugin](writing-a-plugin.md#errors) for the fields.
+
+```json
+{"jsonrpc":"2.0","id":4,"error":{"code":-32008,"message":"Sign in to list this source.","data":{"reason":"auth_required","hint":"The source keeps its lists behind an account.","action":"openAccount"}}}
+```
+
+| `reason` | Code |
+|---|---|
+| `auth_required` | -32008 |
+| `permission_denied` | -32001 |
+| `canceled` | -32002 |
+| `timeout` | -32003 |
+| `rate_limited` | -32004 |
+| `remote_error` | -32005 |
+| `not_found` | -32009 |
+| `invalid_params` | -32602 |
+| `invalid_cursor` | -32007 |
+| `internal` | -32603 |
+
+`error.message` is one short sentence. Put guidance in `hint`. A plain error from a `source.*`
+handler is sent as reason `internal`. Protocol errors (-32700, -32600, -32601) and not modified (-32006) are sent as they are, with no `data.reason`.
 
 ## Example
 

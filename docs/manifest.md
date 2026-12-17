@@ -26,8 +26,9 @@ Unknown keys are errors, so a typo shows up at once.
 
 ## guide
 
-`guide` tells the user how to set the plugin up. Every key is optional. Text is plain: no
-Markdown or HTML.
+`guide` tells the user how to set the plugin up. Every key is optional. `intro` is plain text.
+A step `body` supports **bold** and `code`, and nothing else: no other Markdown and no HTML.
+Use `code` only for UI names the reader must find, such as a button, tab or field name.
 
 | Key | Type | Limit | What it means |
 |---|---|---|---|
@@ -86,7 +87,7 @@ Map each platform to a file inside the package. Keys: `linux-x64`, `linux-arm64`
 
 | Key | What it adds | Shape |
 |---|---|---|
-| `sources` | A game source: search, fetch, files, updates | `{ id, label, tile?, sidebar?, capabilities[] }` |
+| `sources` | A game source: search, fetch, files, updates | `{ id, label, tile?, cover?, card?, actions?, sidebar?, capabilities[] }` |
 | `settings` | A settings form, built from a JSON Schema file | `{ "$ref": "settings.schema.json" }` |
 | `commands` | An action in the command palette | `{ id, label, method? }` |
 
@@ -119,8 +120,7 @@ draw nested objects, so keep every field at the top level.
 | `required` | top level | Names of the fields the user must fill |
 | `additionalProperties` | top level | Only `false` is supported |
 
-The extensions below are optional. See [Settings](settings.md#x-ll-extensions) for examples
-and validation rules.
+The extensions below are optional. See [Writing a plugin](writing-a-plugin.md#settings) for an example.
 
 | Extension | Type | What it does |
 |---|---|---|
@@ -143,7 +143,7 @@ and validation rules.
 
 > [!IMPORTANT]
 > The plugin is not restarted when settings change. Read them on each call with
-> `ctx.host.settings.get()`. See [Settings](settings.md#settingschanged).
+> `ctx.host.settings.get()`. See [Protocol](protocol.md#settingschanged).
 
 ### commands
 
@@ -167,16 +167,17 @@ Source capabilities:
 | Capability | The launcher may call |
 |---|---|
 | `browse` | `source.search`, `source.fetchGame` |
-| `browse:filters` | `source.browse`, `source.listFilters`. Needs a `sidebar`. See [Sidebar](sidebar.md) |
+| `browse:filters` | `source.browse`, `source.listFilters`. Needs a `sidebar`. See [Writing a plugin](writing-a-plugin.md#browse-with-a-sidebar) |
 | `auth` | `source.authStatus`, `source.setCredential`, `source.clearCredential` |
 | `updateCheck` | `source.checkUpdate` |
 | `resolveFiles` | `source.resolveFiles`, `source.prepareDownload` |
 | `sync:games` | `source.sync`, which returns an array of games |
 | `sync:index` | `source.sync`, which returns a status object: `count`, `syncedAt`, `running` |
-| `listGames` | `source.listGames`, the games the user owns, follows or bookmarks. See [List games](list-games.md) |
+| `listGames` | `source.listGames`, the games the user owns, follows or bookmarks. See [Writing a plugin](writing-a-plugin.md#list-the-users-games) |
 
-`tile` sets the card shape in the library for this source. It is `poster` (3:4, the default),
-`wide` (16:9) or `square` (1:1). See [List games](list-games.md#the-tile).
+`cover` sets the card shape in the library for this source, as a ratio such as `"4:3"`. `tile` is the
+older way: `poster` (3:4, the default), `wide` (16:9) or `square` (1:1). `cover` wins when both are set.
+See [Writing a plugin](writing-a-plugin.md#card-shape).
 
 > [!IMPORTANT]
 > Declare `sync:games` or `sync:index`, never both. The two names tell the launcher what
