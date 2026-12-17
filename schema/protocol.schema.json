@@ -222,7 +222,9 @@
         "platform": { "$ref": "#/$defs/platform" },
         "requiresAuth": { "type": "boolean" },
         "rangeHint": { "type": ["boolean", "null"] },
-        "headers": { "type": "object", "additionalProperties": { "type": "string" } }
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "group": { "type": "string" },
+        "resolvable": { "type": "boolean" }
       },
       "additionalProperties": false
     },

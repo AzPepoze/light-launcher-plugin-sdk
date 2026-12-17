@@ -62,6 +62,10 @@ export interface FileCandidate {
   rangeHint?: boolean | null;
   /** extra request headers the downloader must send */
   headers?: Record<string, string>;
+  /** label of the download line, e.g. "Uncracked" or "v0.6.2.0 Public" */
+  group?: string;
+  /** true when a host resolver can fetch it */
+  resolvable?: boolean;
 }
 
 export interface UpdateInfo {
