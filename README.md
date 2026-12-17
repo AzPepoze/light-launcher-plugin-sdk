@@ -69,7 +69,7 @@ llp dev
 
 | Topic | Read it when you want to |
 |---|---|
-| [Writing a plugin](docs/writing-a-plugin.md) | Build a source plugin step by step: manifest, handlers, lists, sidebar, settings, downloads, errors, testing and publishing |
+| [Writing a plugin](docs/writing-a-plugin.md) | Build a source plugin step by step: manifest, games, settings, sign-in, errors, browser assist, testing and publishing |
 | [Manifest](docs/manifest.md) | Look up every field in `plugin.json`, the settings keywords and the source capabilities |
 | [Protocol](docs/protocol.md) | Look up every message the launcher and plugin send, and every error code |
 | [Signing](docs/signing.md) | Create a trusted key, sign a package and add the key to the launcher |

@@ -64,9 +64,9 @@ The full rules are in [schema/protocol.schema.json](../schema/protocol.schema.js
 | `source.prepareDownload` | `source`, `file`, `game` | `url`, `headers`, `filename?`, `size?`, download hints (see below) |
 | `source.checkUpdate` | `source`, `game` | `update` or `null` |
 | `source.sync` | `source` | `games[]` or `SyncStatus` (see below) |
-| `source.listGames` | `source`, `scope`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [List the user's games](writing-a-plugin.md#list-the-users-games)) |
-| `source.browse` | `source`, `query?`, `filters?`, `sort?`, `order?`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [Browse with a sidebar](writing-a-plugin.md#browse-with-a-sidebar)) |
-| `source.listFilters` | `source`, `group`, `query?`, `limit` | `options[]` (see [Browse with a sidebar](writing-a-plugin.md#browse-with-a-sidebar)) |
+| `source.listGames` | `source`, `scope`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [source.listGames](#sourcelistgames)) |
+| `source.browse` | `source`, `query?`, `filters?`, `sort?`, `order?`, `cursor?`, `limit` | `games[]`, `nextCursor?`, `total?` (see [source.browse](#sourcebrowse)) |
+| `source.listFilters` | `source`, `group`, `query?`, `limit` | `options[]` (see [source.listFilters](#sourcelistfilters)) |
 | `source.authStatus` | `source` | `AuthState` |
 | `source.setCredential` | `source`, `value` | `AuthState` |
 | `source.clearCredential` | `source` | `AuthState` |
@@ -129,6 +129,78 @@ optional `user`, `message` and `checkedAt`.
 
 `source.parseRef` takes a URL and returns the `Ref` for it (`kind`, `id`, `url`), or `null`
 when the URL is not one the source knows.
+
+### source.listGames
+
+Lists every game the user owns, follows or bookmarks. The launcher reads it page by page and
+saves the games in the library. The source must declare `listGames`.
+
+| Param | Type | Rule |
+|---|---|---|
+| `source` | string | The source id, such as `shop` |
+| `scope` | string | Always `mine` for now |
+| `cursor` | string | Missing on the first page. Otherwise the `nextCursor` of the last page |
+| `limit` | integer | From 1 to 200. The launcher asks for 100 |
+
+| Result | Type | Rule |
+|---|---|---|
+| `games` | array | Same shape as `source.search` results. At most `limit` games |
+| `nextCursor` | string | Leave it out on the last page |
+| `total` | integer | Optional. The number of games, when the plugin knows it |
+
+| Rule | Why |
+|---|---|
+| Make each cursor an opaque string that works on its own | The launcher does not read it |
+| Keep a cursor valid for the whole import, which can take minutes | The launcher asks for the next page only after the last one |
+| Answer a bad `cursor`, `limit` or `scope` with invalid params (`-32602`). Do not clamp it silently | The import stops and reports the error |
+| Answer a missing key or sign-in with auth required (`-32008`) | The launcher can tell this apart from a real failure |
+| Do not return the same `sourceId` twice in one import | Repeated games are counted more than once |
+| Never return a cursor that leads back to the same page | The launcher keeps asking until there is no `nextCursor` |
+| Answer each page quickly. Cache slow upstream pages in memory, or in `storage.set` for a time limit such as 10 minutes | The launcher waits for each page before it asks for the next one |
+| For a huge account, answer one page at a time | Do not hold the whole list in memory |
+
+### source.browse
+
+One page of games for the library's browse view. The source must declare `browse:filters`.
+Browse results are for display only: the launcher does not save them.
+
+| Param | Type | Rule |
+|---|---|---|
+| `source` | string | The source id |
+| `query` | string | Optional. The text from the search group |
+| `filters` | object | Optional. Keys are group ids. Values are a string, a list of strings or a boolean |
+| `sort` | string | Optional. The value of a sort option |
+| `order` | string | Optional. `asc` or `desc` |
+| `cursor` | string | Missing on the first page. Otherwise the `nextCursor` of the last page |
+| `limit` | integer | From 1 to 100 |
+
+The result has `games`, `nextCursor` (left out on the last page) and `total` (optional).
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"source.browse","params":{"source":"shop","query":"space","filters":{"tags":["rpg"]},"sort":"title","order":"asc","limit":40}}
+```
+
+| Rule | Why |
+|---|---|
+| Ignore filter keys that are not known groups | The launcher may send a group this plugin does not use |
+| A cursor works only with the same `query`, `filters`, `sort` and `order` it came from | Changed filters would skip or repeat games |
+| Answer an unknown cursor with error `-32007` (`invalid_cursor`) | The launcher then shows "start again from the first page" |
+| Answer a bad `limit`, `order` or `sort` with invalid params (`-32602`) | Do not clamp it silently |
+
+### source.listFilters
+
+Fills a `dynamic` group of the sidebar, such as the tag list. `query` is the text typed in the
+group's search box.
+
+| Param | Type | Rule |
+|---|---|---|
+| `source` | string | The source id |
+| `group` | string | The id of a `dynamic` group |
+| `query` | string | Optional. The text the person typed |
+| `limit` | integer | From 1 to 200 |
+
+The result is `options`: a list of `{ "value", "label", "count" }`. `count` is optional. It counts
+the whole source, not the current filters.
 
 ### Plugin-defined methods
 
@@ -250,8 +322,117 @@ example, a `downloadFolder` setting maps to `subfolder`, `installAfterDownload` 
 `install`, `installFolder` to `installSubfolder`, and `deleteArchive` to `deleteArchive`.
 Use `root: "games"` when the user picked a folder in the games folder. Read the settings
 on each call with `ctx.host.settings.get()`. The SDK helper `downloadHints` builds these fields
-from the settings. See [Download hints](writing-a-plugin.md#download-hints) for the helper and
-the folder-name rules.
+from the settings. See [Folder names](#folder-names) for the name rules, and [SDK helpers](#sdk-helpers)
+for `downloadHints`.
+
+The SDK helper `downloadHints(settings, game)` builds the hints from four user settings:
+
+| Setting | Default | What it does | Hint it sets |
+|---|---|---|---|
+| `downloadRoot` | `downloads` | Save in the downloads folder, or in the games folder | `root` |
+| `gameSubfolder` | `true` | Put the files in a folder named after the game | `subfolder` |
+| `installAfterDownload` | `false` | Unpack the archive when the download finishes | `install`, `installSubfolder` |
+| `deleteArchiveAfterInstall` | `false` | Delete the archive after a good install (advanced) | `deleteArchive` |
+
+| Settings | Hints |
+|---|---|
+| Folder on, no install | `root`, `subfolder` |
+| Folder off, no install | `root` |
+| Folder on, install | `root`, `subfolder`, `install`, `installSubfolder`, `deleteArchive` |
+| Folder off, install | `root`, `install`, `deleteArchive` |
+
+`deleteArchiveAfterInstall` only matters when `installAfterDownload` is on. Without install,
+the helper does not send `deleteArchive`.
+
+#### Folder names
+
+Every name in `subfolder` and `installSubfolder`, and every download `filename`, must work on
+Linux and Windows. `downloadHints` builds safe names for you. `sanitizeFolderName(title)` does
+the same for one name:
+
+| Step | Rule | Example in | Result |
+|---|---|---|---|
+| 1 | Remove forbidden characters: `< > : " \| ? *`, `/`, `\` and control characters | `Dead/Cells?` | `DeadCells` |
+| 2 | Make spaces, tabs and new lines single spaces | `Hades \t II` | `Hades II` |
+| 3 | Remove leading and trailing dots and spaces | `.hidden.` | `hidden` |
+| 4 | Keep at most 200 bytes of UTF-8, whole characters only | 300 times `a` | 200 times `a` |
+| 5 | Add `_` to a Windows device name | `CON`, `nul.txt` | `CON_`, `nul_.txt` |
+| 6 | Use `game` when nothing is left | `<>:` | `game` |
+
+The launcher checks names you send yourself with these rules:
+
+| Rule | Details |
+|---|---|
+| One segment | No `/` or `\`, and no drive letters. Join folders with `/` in `subfolder`, such as `Team/Demo` |
+| Allowed characters | No `< > : " \| ? *`. Spaces, dots inside the name, unicode and emoji are fine |
+| End of name | Must not end with a dot or a space |
+| Reserved names | Not `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9` or `LPT1` to `LPT9`, with or without an extension |
+| Length | A name is at most 255 bytes. A whole `subfolder` path is at most 240 bytes |
+
+## SDK helpers
+
+These helpers wrap the protocol, so plugin code reads like normal code.
+
+| Helper | Import | What it does |
+|---|---|---|
+| `HttpClient` with `hostTransport(ctx.host)` | `/helpers` | Sends every request through the launcher |
+| `load(html)` | `/helpers` | Parses HTML with cheerio |
+| `classifyLink` | `/helpers` | Decides whether a link is a download and what kind |
+| `isNewer`, `sameVersion`, `versionFromText` | `/helpers` | Compares and reads version text such as `v0.8.1` |
+| `parseSize`, `usableImage`, `cleanHtml` | `/helpers` | Reads sizes and cleans page HTML |
+| `spacedTransport(inner, { minDelayMs })` | `/helpers` | Starts requests at least `minDelayMs` apart, in call order |
+| `writeDump(dir, name, body)` | `/helpers` | Saves a raw page as `<name>.html`. Does nothing when `dir` is empty |
+| `readSettings(host, parser, defaults)` | `/helpers` | Reads `settings.get` with a 5 second timeout, then falls back to the defaults |
+| `parseDownloadSettings(raw)` | `/helpers` | Reads the four download settings, with defaults applied |
+| `problemForStatus(status, label)` | `/helpers` | Turns a failed HTTP status into a `SourceError`. See [Source errors](#source-errors) |
+| `cookiePairs(header)` | `/helpers` | Splits a `name=value; ...` Cookie header into `{ name, value }` pairs |
+| `cachedSecret(host, key)` | `/runtime` | Reads a secret once and keeps it for the life of the process |
+| `createLogger(category)` | `/runtime` | Writes debug, info, warn and error lines to stderr |
+| `HostServices` | `/runtime` | Base type for the services a plugin passes to its providers |
+| `downloadHints`, `downloadSettingsSchemaProperties`, `DOWNLOAD_SETTINGS_DEFAULTS`, `sanitizeFolderName` | `/downloads` | Download folder and install hints. See [Download hints](#download-hints) |
+
+### HTTP options
+
+| Option | Where | What it does |
+|---|---|---|
+| `defaultHeaders` | `new HttpClient(transport, options)` | Headers sent with every request, such as `Cookie`. A request's own headers win |
+| `maxBodyBytes` | `new HttpClient(transport, options)` | Size limit for a response. A request's `maxBytes` wins |
+| `throwOnError` | per request | Throws `HttpError` for a status outside 2xx. A 304 still passes |
+
+`HttpError` has `status`, `url` and `bodySnippet` (the first 200 characters of the body).
+`client.json()` always throws `HttpError` on a failed status or on a body that is not JSON.
+
+In tests, use `fetchTransport()` instead of `hostTransport`. It calls `fetch` directly, with no
+allow-list, retries or cache.
+
+### servePlugin options
+
+`servePlugin(handlers, io?, notifications?, options?)`. Pass `{ validateParams: true }` as the
+fourth argument to check every param against the protocol schema. A bad request gets error
+`-32602`, and the handler does not run. The default is off.
+
+### SourceProvider
+
+| Kind | Methods |
+|---|---|
+| Required | `parseRef`, `authStatus`, `setCredential`, `clearCredential`, `fetchGame`, `fetchList`, `resolveFiles`, `prepareDownload`, `checkUpdate` |
+| Optional | `sync` (for `sync:games` or `sync:index`), `listGames` (for `listGames`), `browse` and `listFilters` (for `browse:filters`) |
+
+`sourceHandlers(provider, sourceId)` returns the `source.*` handlers. A request for another source
+id gets error `-32602`. To build the provider inside `initialize`, pass a function instead:
+`sourceHandlers(() => provider, 'demo')`. The function is called on each request.
+
+### Logger
+
+`createLogger(category)` from `/runtime` writes to stderr. Standard output carries the protocol,
+so do not use `console.log`.
+
+| Rule | Details |
+|---|---|
+| Levels | `debug`, `info`, `warn`, `error` |
+| Output | Written to stderr, with a timestamp and the category |
+| Colors | Only on a terminal, and never when `NO_COLOR` is set |
+| In a handler | `ctx.host.log(level, message, data?)` sends the line to the launcher, which shows it |
 
 ## Notifications
 
@@ -285,6 +466,16 @@ See [Writing a plugin](writing-a-plugin.md#settings) for how plugins use it, and
 
 - The launcher sends `cancel` with the request id. The plugin should stop and answer with error `-32002`.
 - A plugin request can have a timeout. When it runs out, the caller gets error `-32003`.
+
+| Step | Limit or rule |
+|---|---|
+| `initialize` | The plugin has 10 seconds to answer |
+| Each call | 60 seconds. `source.browse` has 20 seconds, `source.listFilters` has 10 seconds, and a library action has 30 seconds. The launcher does not retry a call by itself |
+| Health check | A ping every 15 seconds. No answer within 5 seconds kills the plugin, and the kill counts as a crash |
+| Crash | The launcher restarts the plugin after a wait. The wait starts at 1 second and doubles, up to 30 seconds |
+| Crash limit | Three crashes within 5 minutes turn the plugin off |
+| Sleep | After 5 minutes with no call, the launcher stops the plugin. The next call starts it again. The user sets this time in the launcher settings. 0 turns sleep off |
+| Shutdown | Running requests get up to 2 seconds to finish, then the plugin exits |
 
 ## Errors
 
@@ -329,6 +520,19 @@ Every `source.*` error carries `error.data.reason`, a hint and an optional actio
 
 `error.message` is one short sentence. Put guidance in `hint`. A plain error from a `source.*`
 handler is sent as reason `internal`. Protocol errors (-32700, -32600, -32601) and not modified (-32006) are sent as they are, with no `data.reason`.
+
+| `action` | Use it for |
+|---|---|
+| `openAccount` | The user must sign in to the source |
+| `openSettings` | A plugin setting must change |
+| `retry` | The failure may be temporary |
+| `openUrl` | Send the user to a page. Set `url` to an `https://` address. Any other address throws a `TypeError` |
+
+The launcher owns the button label and what it does. The plugin only picks the action.
+
+`problemForStatus(status, label)` (see [SDK helpers](#sdk-helpers)) maps a failed HTTP status:
+401 and 403 become a sign-in problem, 404 becomes `not_found`, 429 becomes `rate_limited`, and
+other codes become `remote_error`.
 
 ## Example
 

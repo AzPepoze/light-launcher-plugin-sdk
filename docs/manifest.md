@@ -145,6 +145,15 @@ The extensions below are optional. See [Writing a plugin](writing-a-plugin.md#se
 > The plugin is not restarted when settings change. Read them on each call with
 > `ctx.host.settings.get()`. See [Protocol](protocol.md#settingschanged).
 
+### Saving
+
+| Event | What happens |
+|---|---|
+| User clicks Save | The launcher checks every value. Each bad field gets its own message. If any field is bad, nothing is saved |
+| Save succeeds | The settings file is replaced in one step. A crash during the save keeps the old file |
+| Plugin calls `settings.get` | It gets the saved values, with the schema `default` for each key that is not saved |
+| Save succeeds, plugin runs | The plugin gets `settings.changed` with the new values. See [Protocol](protocol.md#settingschanged) |
+
 ### commands
 
 | Field | Required | What it means |
@@ -167,17 +176,15 @@ Source capabilities:
 | Capability | The launcher may call |
 |---|---|
 | `browse` | `source.search`, `source.fetchGame` |
-| `browse:filters` | `source.browse`, `source.listFilters`. Needs a `sidebar`. See [Writing a plugin](writing-a-plugin.md#browse-with-a-sidebar) |
+| `browse:filters` | `source.browse`, `source.listFilters`. Needs a `sidebar`. See [Sidebar](#sidebar) |
 | `auth` | `source.authStatus`, `source.setCredential`, `source.clearCredential` |
 | `updateCheck` | `source.checkUpdate` |
 | `resolveFiles` | `source.resolveFiles`, `source.prepareDownload` |
 | `sync:games` | `source.sync`, which returns an array of games |
 | `sync:index` | `source.sync`, which returns a status object: `count`, `syncedAt`, `running` |
-| `listGames` | `source.listGames`, the games the user owns, follows or bookmarks. See [Writing a plugin](writing-a-plugin.md#list-the-users-games) |
+| `listGames` | `source.listGames`, the games the user owns, follows or bookmarks. See [Protocol](protocol.md#sourcelistgames) |
 
-`cover` sets the card shape in the library for this source, as a ratio such as `"4:3"`. `tile` is the
-older way: `poster` (3:4, the default), `wide` (16:9) or `square` (1:1). `cover` wins when both are set.
-See [Writing a plugin](writing-a-plugin.md#card-shape).
+Card shape: see [Card and cover](#card-and-cover).
 
 > [!IMPORTANT]
 > Declare `sync:games` or `sync:index`, never both. The two names tell the launcher what
@@ -186,6 +193,109 @@ See [Writing a plugin](writing-a-plugin.md#card-shape).
 ```json
 "sources": [{ "id": "demo", "label": "Demo", "capabilities": ["browse", "auth", "sync:index"] }]
 ```
+
+### Card and cover
+
+`cover` sets the box of each card in the library. It is a ratio such as `"4:3"`: whole numbers
+from 1 to 32 for each side, and a width to height from 0.25 to 4.
+
+```json
+"cover": { "ratio": "4:3" }
+```
+
+`tile` is the older way and still works. Use it only when `cover` is missing:
+
+| `tile` | Cover ratio | Use it for |
+|---|---|---|
+| `poster` | 3:4 (default) | Tall cover art |
+| `wide` | 16:9 | Banner-style cover art |
+| `square` | 1:1 | Icons and square covers |
+
+If a source sets both, `cover` wins.
+
+`card` picks the game fields a card shows:
+
+| Field | Default | Allowed values |
+|---|---|---|
+| `title` | `title` | `sourceId`, `title`, `version`, `developer`, `engine`, `status`, `updatedAt` |
+| `subtitle` | `version` | The same list as `title` |
+| `badges` | none | Any of `favorite`, `updateAvailable`, `installed`. Each one at most once |
+
+Any other name fails the manifest check.
+
+### Sidebar
+
+A filter sidebar and a browse page need both `browse:filters` and a `sidebar`. A source with one
+and not the other fails the check. The order in `sidebar` is the order on screen. Every group needs an
+`id`, and the launcher sends the values under that id.
+
+```json
+"sidebar": [
+  { "type": "search", "id": "text", "placeholder": "Search titles" },
+  { "type": "multi", "id": "tags", "label": "Tags", "dynamic": true, "searchable": true },
+  {
+    "type": "sort",
+    "id": "sort",
+    "orderable": true,
+    "options": [{ "value": "title", "label": "Title" }],
+    "default": { "value": "title", "order": "asc" }
+  }
+]
+```
+
+| `type` | What the user sees | Fields | Value sent in `filters` |
+|---|---|---|---|
+| `search` | A text box | `id`, `placeholder` (optional) | None. The text goes in `query` |
+| `toggles` | On and off rows | `id`, `options` (`value`, `label`, `icon?`) | The list of values that are on |
+| `select` | One choice from a list | `id`, `label`, and `options` or `dynamic: true` | One value |
+| `multi` | Several choices from a list | `id`, `label`, `dynamic: true`, `searchable?` | The list of chosen values |
+| `sort` | A sort choice and direction | `id`, `options`, `orderable?`, `default?` | Not in `filters`. Sent as `sort` and `order` |
+
+| Rule | Why |
+|---|---|
+| Group ids are lowercase letters, digits or dashes, unique per source | The launcher uses them as keys |
+| Options have a `value` and a `label`. Values are unique in a group | Each choice has one value to send back |
+| `dynamic` takes the choices from `source.listFilters`. Do not also list `options` | The list can be large, such as all tags |
+| A `default` is only for a `sort` group, and its `value` must be one of its options | Sets the sort the library starts with |
+| `order` is `asc` or `desc` | The direction of a sort |
+
+A bad group, option or default fails the manifest check with the field name.
+
+> [!NOTE]
+> A `select` or `multi` group with the id `engine` or `tags` (or the label `Engine` or `Tags`) is
+> filled from the games the user already owns, with their counts. The plugin is not asked for its
+> choices. Engine names are stored under one known spelling (for example `renpy` and `Ren'Py` both
+> store `Ren'Py`). An engine that is not known is stored as none. Picking tags shows the games that
+> have all of them. A sidebar with no tags group gets an owned Tags group at the end.
+
+The launcher's requests for these groups are in [Protocol](protocol.md#sourcebrowse).
+
+### Actions
+
+An action is a button the library shows for a source. Up to 8 per source. Ids must be unique
+inside the source, and a duplicate id or an unknown field fails the manifest check.
+
+```json
+"actions": [{ "id": "sync", "label": "Sync", "icon": "sync", "method": "demo.sync", "scope": "library" }]
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Unique inside the source. Lowercase letters, digits and dashes |
+| `label` | yes | The text on the button |
+| `icon` | no | A Material icon name, such as `sync` |
+| `method` | yes | The plugin method to call, such as `demo.sync` |
+| `scope` | no | `library` (default): shown in the sidebar. `game`: shown in the game detail |
+
+The launcher calls `method` with `{ "source": "demo", "action": "sync", "gameId": null }`. `gameId`
+is the game id for a `game` action, and `null` for a `library` action. The plugin answers with:
+
+| Field | Meaning |
+|---|---|
+| `message` | Short text the launcher shows in a toast |
+| `refresh` | `true` makes the launcher reload the library list |
+
+The launcher waits 30 seconds for an action. After that it stops waiting and shows an error.
 
 ## permissions
 
