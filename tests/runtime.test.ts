@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ErrorCode, RpcFailure } from '../src/types/protocol';
+import { ErrorCode, RpcFailure, SourceError } from '../src/types/protocol';
 import { RpcPeer, servePlugin, type PluginHandlers } from '../src/runtime';
 import { memoryIo, until } from './support/memory-io';
 
@@ -71,6 +71,108 @@ describe('request handling', () => {
     expect(plugin.outgoing()[1]).toMatchObject({ id: 2, error: { code: ErrorCode.InternalError, message: 'boom' } });
     plugin.end();
     await plugin.done;
+  });
+
+  test('serializes a SourceError with its reason, hint, action and url', async () => {
+    const plugin = startPlugin({
+      'source.search': () => {
+        throw new SourceError({
+          reason: 'auth_required',
+          message: 'Sign in to list this source.',
+          hint: 'The source keeps lists behind an account.',
+          action: 'openAccount',
+        });
+      },
+      'source.fetchGame': () => {
+        throw new SourceError({ reason: 'remote_error', message: 'Site is down.', action: 'openUrl', url: 'https://example.com/status' });
+      },
+    });
+    plugin.send('{"jsonrpc":"2.0","id":1,"method":"source.search","params":{"source":"x"}}\n');
+    plugin.send('{"jsonrpc":"2.0","id":2,"method":"source.fetchGame","params":{}}\n');
+    await until(() => plugin.outgoing().length === 2);
+    expect(plugin.outgoing()[0]).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      error: {
+        code: ErrorCode.AuthRequired,
+        message: 'Sign in to list this source.',
+        data: {
+          reason: 'auth_required',
+          hint: 'The source keeps lists behind an account.',
+          action: 'openAccount',
+        },
+      },
+    });
+    expect(plugin.outgoing()[1]).toEqual({
+      jsonrpc: '2.0',
+      id: 2,
+      error: {
+        code: ErrorCode.RemoteError,
+        message: 'Site is down.',
+        data: { reason: 'remote_error', action: 'openUrl', url: 'https://example.com/status' },
+      },
+    });
+    plugin.end();
+    await plugin.done;
+  });
+
+  test('gives a plain Error from a source method the reason internal', async () => {
+    const plugin = startPlugin({
+      'source.checkUpdate': () => {
+        throw new Error('parser broke');
+      },
+    });
+    plugin.send('{"jsonrpc":"2.0","id":1,"method":"source.checkUpdate","params":{}}\n');
+    await until(() => plugin.outgoing().length === 1);
+    expect(plugin.outgoing()[0]).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      error: { code: ErrorCode.InternalError, message: 'parser broke', data: { reason: 'internal' } },
+    });
+    plugin.end();
+    await plugin.done;
+  });
+
+  test('passes not modified from a source method through without data', async () => {
+    const plugin = startPlugin({
+      'source.fetchGame': () => {
+        throw new RpcFailure(ErrorCode.NotModified, 'not modified');
+      },
+    });
+    plugin.send('{"jsonrpc":"2.0","id":1,"method":"source.fetchGame","params":{}}\n');
+    await until(() => plugin.outgoing().length === 1);
+    expect(plugin.outgoing()[0]).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      error: { code: ErrorCode.NotModified, message: 'not modified' },
+    });
+    plugin.end();
+    await plugin.done;
+  });
+
+  test('keeps a plain error from a non-source method without data', async () => {
+    const plugin = startPlugin({
+      'my.run': () => {
+        throw new Error('plain');
+      },
+    } as PluginHandlers);
+    plugin.send('{"jsonrpc":"2.0","id":1,"method":"my.run","params":{}}\n');
+    await until(() => plugin.outgoing().length === 1);
+    expect(plugin.outgoing()[0]).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      error: { code: ErrorCode.InternalError, message: 'plain' },
+    });
+    plugin.end();
+    await plugin.done;
+  });
+
+  test('a SourceError with action openUrl needs an https url', () => {
+    expect(() => new SourceError({ reason: 'auth_required', message: 'Sign in.', action: 'openUrl' })).toThrow(TypeError);
+    expect(() => new SourceError({ reason: 'auth_required', message: 'Sign in.', action: 'openUrl', url: 'http://example.com' })).toThrow(TypeError);
+    expect(() => {
+      new SourceError({ reason: 'auth_required', message: 'Sign in.', action: 'openUrl', url: 'https://example.com' });
+    }).not.toThrow();
   });
 
   test('sends auth required as its own code', async () => {

@@ -235,7 +235,7 @@ describe('optional capability flags', () => {
 });
 
 describe('Light Launcher error codes', () => {
-  test.each([-32007, -32008])('%i is listed with the other codes', (code) => {
+  test.each([-32007, -32008, -32009])('%i is listed with the other codes', (code) => {
     expect(protocol.$defs.errorCodes.enum).toContain(code);
   });
 });

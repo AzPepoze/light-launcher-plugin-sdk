@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   classifyLink,
+  cookiePairs,
   fetchTransport,
   guessFilename,
   HttpClient,
@@ -10,6 +11,7 @@ import {
   matchHost,
   parseSize,
   platformOf,
+  problemForStatus,
   sameVersion,
   versionFromText,
 } from '../src/helpers';
@@ -181,5 +183,59 @@ describe('http client', () => {
     await client.request('https://files.test/b', { maxBytes: 50 });
     expect(calls[0].maxBytes).toBe(1000);
     expect(calls[1].maxBytes).toBe(50);
+  });
+});
+
+describe('problemForStatus', () => {
+  test('401 and 403 ask for an account', () => {
+    for (const status of [401, 403]) {
+      expect(problemForStatus(status, 'F95')).toMatchObject({
+        code: ErrorCode.AuthRequired,
+        message: `F95 refused the request (HTTP ${status}).`,
+        data: { reason: 'auth_required', action: 'openAccount' },
+      });
+    }
+  });
+
+  test('404 is not_found with no action', () => {
+    const problem = problemForStatus(404, 'itch.io');
+    expect(problem.message).toBe('itch.io has no page at this link.');
+    expect(problem.data).toEqual({ reason: 'not_found' });
+  });
+
+  test('429 is rate_limited and retries', () => {
+    expect(problemForStatus(429, 'F95')).toMatchObject({
+      code: ErrorCode.RateLimited,
+      data: { reason: 'rate_limited', action: 'retry' },
+    });
+  });
+
+  test('other statuses are remote_error and retry', () => {
+    expect(problemForStatus(503, 'F95')).toMatchObject({
+      message: 'F95 answered with HTTP 503.',
+      data: { reason: 'remote_error', action: 'retry' },
+    });
+  });
+});
+
+describe('cookiePairs', () => {
+  test('parses name=value pairs and trims them', () => {
+    expect(cookiePairs('a=1; b = 2 ;c=3')).toEqual([
+      { name: 'a', value: '1' },
+      { name: 'b', value: '2' },
+      { name: 'c', value: '3' },
+    ]);
+  });
+
+  test('keeps = inside a value', () => {
+    expect(cookiePairs('xf_user=a=b')).toEqual([{ name: 'xf_user', value: 'a=b' }]);
+  });
+
+  test('skips parts without a name, a value or an = sign', () => {
+    expect(cookiePairs('novalue; =orphan; empty=; ; ok=1')).toEqual([{ name: 'ok', value: '1' }]);
+  });
+
+  test('empty header gives no pairs', () => {
+    expect(cookiePairs('')).toEqual([]);
   });
 });

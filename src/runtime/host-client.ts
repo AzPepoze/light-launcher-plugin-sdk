@@ -1,3 +1,4 @@
+import { checkAssistParams } from './assist-cookies';
 import type { GameDTO } from '../types/game';
 import type {
   BrowserAssistParams,
@@ -95,7 +96,7 @@ export function createHostClient(transport: HostTransport): HostClient {
       get: async () => (await call('settings.get', {}))?.settings ?? {},
     },
     browser: {
-      assist: (params, options) => call('browser.assist', params, options),
+      assist: async (params, options) => call('browser.assist', checkAssistParams(params), options),
     },
     log: (level, message, data) => {
       transport.notify('log', data === undefined ? { level, message } : { level, message, data });

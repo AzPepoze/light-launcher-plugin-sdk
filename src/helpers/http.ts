@@ -5,7 +5,7 @@
  */
 import type { HostClient } from '../runtime/host-client';
 import type { HttpRequestParams, HttpRequestResult } from '../types/methods';
-import { ErrorCode, RpcFailure } from '../types/protocol';
+import { ErrorCode, RpcFailure, SourceError } from '../types/protocol';
 
 export interface HttpTransport {
   request(params: HttpRequestParams, options?: { signal?: AbortSignal }): Promise<HttpRequestResult>;
@@ -46,6 +46,10 @@ export class HttpError extends RpcFailure {
 }
 
 const BODY_SNIPPET_LENGTH = 200;
+const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
+const NOT_FOUND = 404;
+const TOO_MANY_REQUESTS = 429;
 
 export const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -120,8 +124,25 @@ function checkStatus(
     if (status === 304 || (status >= 200 && status < 300)) return;
     throw new HttpError(status, url, body.slice(0, BODY_SNIPPET_LENGTH), `HTTP ${status} from ${url}`);
   }
-  if (status === 429) throw new RpcFailure(ErrorCode.RateLimited, `rate limited: ${url}`);
+  if (status === TOO_MANY_REQUESTS) throw new RpcFailure(ErrorCode.RateLimited, `rate limited: ${url}`);
   if (status >= 500) throw new RpcFailure(ErrorCode.RemoteError, `HTTP ${status}: ${url}`);
+}
+
+/** The source problem for a failed HTTP status. `label` names the page or request in the message. */
+export function problemForStatus(status: number, label: string): SourceError {
+  if (status === UNAUTHORIZED || status === FORBIDDEN) {
+    return new SourceError({
+      reason: 'auth_required',
+      message: `${label} refused the request (HTTP ${status}).`,
+      hint: 'The page may need a sign-in, or the site may block automated requests.',
+      action: 'openAccount',
+    });
+  }
+  if (status === NOT_FOUND) return new SourceError({ reason: 'not_found', message: `${label} has no page at this link.` });
+  if (status === TOO_MANY_REQUESTS) {
+    return new SourceError({ reason: 'rate_limited', message: `${label} is limiting requests (HTTP 429).`, action: 'retry' });
+  }
+  return new SourceError({ reason: 'remote_error', message: `${label} answered with HTTP ${status}.`, action: 'retry' });
 }
 
 function headersToRecord(headers: Headers): Record<string, string> {

@@ -2,6 +2,8 @@ import {
   ErrorCode,
   JSONRPC_VERSION,
   RpcFailure,
+  SourceError,
+  reasonForCode,
   type RequestId,
   type RpcError,
   type RpcMessage,
@@ -184,7 +186,7 @@ export class RpcPeer {
       this.send({ jsonrpc: JSONRPC_VERSION, id: request.id, result: result ?? null });
     } catch (err) {
       this.inbound.delete(request.id);
-      this.sendError(request.id, toFailure(err, controller.signal.aborted));
+      this.sendError(request.id, toFailure(err, controller.signal.aborted, request.method));
     }
     this.finishRequest(request.method);
   }
@@ -231,9 +233,31 @@ export class RpcPeer {
   }
 }
 
-function toFailure(err: unknown, canceled: boolean): RpcFailure {
+function toFailure(err: unknown, canceled: boolean, method: string): RpcFailure {
+  if (isSourceMethod(method)) return toSourceFailure(err, canceled);
   if (err instanceof RpcFailure) return err;
   if (canceled) return new RpcFailure(ErrorCode.Canceled, 'request canceled');
-  const message = err instanceof Error ? err.message : String(err);
-  return new RpcFailure(ErrorCode.InternalError, message);
+  return new RpcFailure(ErrorCode.InternalError, messageOf(err));
+}
+
+function isSourceMethod(method: string): boolean {
+  return method.startsWith('source.');
+}
+
+/** Protocol signals the host reads by code (-32601: optional method missing, -32006: keep old data). */
+const PLAIN_SIGNAL_CODES = new Set<number>([ErrorCode.MethodNotFound, ErrorCode.NotModified]);
+
+/** Every source.* error gets data.reason, except the plain signal codes above. */
+function toSourceFailure(err: unknown, canceled: boolean): RpcFailure {
+  if (err instanceof SourceError) return err;
+  if (err instanceof RpcFailure && PLAIN_SIGNAL_CODES.has(err.code)) return err;
+  if (err instanceof RpcFailure) {
+    return new SourceError({ reason: reasonForCode(err.code) ?? 'internal', message: err.message });
+  }
+  if (canceled) return new SourceError({ reason: 'canceled', message: 'request canceled' });
+  return new SourceError({ reason: 'internal', message: messageOf(err) });
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

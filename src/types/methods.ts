@@ -342,11 +342,22 @@ export interface SettingsGetResult {
   settings: Record<string, unknown>;
 }
 
+export interface AssistCookie {
+  name: string;
+  value: string;
+  /** bare host such as "example.com", with no scheme */
+  domain: string;
+  /** defaults to "/" */
+  path?: string;
+}
+
 export interface BrowserAssistParams {
   url: string;
   timeoutMs?: number;
   /** echoed in browser.progress and browser.waiting, so the plugin can match them to this call */
   token?: string;
+  /** saved login cookies, so the window opens signed in; the host only accepts cookies for the page's own host */
+  cookies?: AssistCookie[];
 }
 
 export interface BrowserAssistResult {

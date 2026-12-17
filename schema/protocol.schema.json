@@ -56,7 +56,7 @@
 
     "errorCodes": {
       "description": "Standard JSON-RPC codes plus Light Launcher codes in the -32000 range.",
-      "enum": [-32700, -32600, -32601, -32602, -32603, -32001, -32002, -32003, -32004, -32005, -32006, -32007, -32008]
+      "enum": [-32700, -32600, -32601, -32602, -32603, -32001, -32002, -32003, -32004, -32005, -32006, -32007, -32008, -32009]
     },
 
     "platform": {
@@ -772,7 +772,22 @@
         "properties": {
           "url": { "type": "string" },
           "timeoutMs": { "type": "integer", "minimum": 1 },
-          "token": { "type": "string", "description": "Echoed in browser.progress and browser.waiting. Defaults to the request id." }
+          "token": { "type": "string", "description": "Echoed in browser.progress and browser.waiting. Defaults to the request id." },
+          "cookies": {
+            "type": "array",
+            "description": "Saved login cookies, so the window opens signed in. The host only accepts cookies for the page's own host.",
+            "items": {
+              "type": "object",
+              "required": ["name", "value", "domain"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "value": { "type": "string", "minLength": 1 },
+                "domain": { "type": "string", "minLength": 1, "not": { "pattern": "://" }, "description": "Bare host such as example.com, with no scheme." },
+                "path": { "type": "string", "description": "Defaults to \"/\"." }
+              },
+              "additionalProperties": false
+            }
+          }
         },
         "additionalProperties": false
       },
@@ -900,6 +915,7 @@
     "-32004": "Rate limited by the remote site.",
     "-32005": "Remote site returned an error the plugin did not allow.",
     "-32006": "Not modified: the source answered 304 and the caller should keep its old data.",
-    "-32008": "Auth required: the source needs a key or sign in before it can answer."
+    "-32008": "Auth required: the source needs a key or sign in before it can answer.",
+    "-32009": "Not found: the source has no item for this id or url."
   }
 }

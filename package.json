@@ -1,6 +1,6 @@
 {
   "name": "@light-launcher/plugin-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "SDK for writing Light Launcher plugins: protocol types, plugin runtime, helpers and the llp CLI.",
@@ -26,6 +26,7 @@
     ".": "./src/index.ts",
     "./types": "./src/types/index.ts",
     "./runtime": "./src/runtime/index.ts",
+    "./logger": "./src/runtime/logger.ts",
     "./helpers": "./src/helpers/index.ts",
     "./downloads": "./src/downloads/index.ts",
     "./manifest": "./src/schema/manifest.ts",
