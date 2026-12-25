@@ -317,6 +317,25 @@ llp sign dist/demo-site-0.1.0.llplugin --key keys/private.pem
 `pack` writes `dist/demo-site-0.1.0.llplugin` and a `SHA256SUMS` file. Unsigned packages show users a
 warning. Key steps: [Signing](signing.md).
 
+## Let people install it from source
+
+Push the plugin folder to a Git repository. The launcher can build it, so you do not need a release:
+
+```bash
+light-launcher plugin install https://github.com/<owner>/<repo> --allow-unsigned
+```
+
+People can also drop the repository folder onto the Plugins page.
+
+| The repository needs | Why |
+|---|---|
+| `plugin.json` and `package.json` in the top folder | Marks it as plugin source |
+| A `build:linux` or `build:windows` script, or `build` | The launcher runs the one for its system, or `build` |
+| An SDK dependency that works on any computer | Use the GitHub address, not a local link |
+| A new `version` for each update | The launcher skips a version it already has |
+
+The build must write the program named in `entry`. Only `plugin.json`, the program, the settings schema, `icon.png`, `README.md`, `LICENSE`, and the `bin` and `ui` folders are installed.
+
 ## Publish on GitHub Releases
 
 The launcher can check for updates from a GitHub repository. Add it to `plugin.json`:
