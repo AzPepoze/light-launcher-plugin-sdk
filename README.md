@@ -12,7 +12,15 @@ Package: `@light-launcher/plugin-sdk` (TypeScript, runs on Bun).
 
 ## Install
 
-The package is not on npm yet. Link a local checkout of this repo:
+Add the SDK from GitHub in your plugin folder:
+
+```bash
+bun add github:AzPepoze/light-launcher-plugin-sdk
+```
+
+Your plugin then builds on any computer, so people can install it from its repository.
+
+To work on the SDK itself, link a local checkout:
 
 ```bash
 # in the SDK folder, once
@@ -22,12 +30,6 @@ bun link
 # in your plugin folder
 bun link @light-launcher/plugin-sdk
 ```
-
-After the first release, run `bun add @light-launcher/plugin-sdk` instead.
-
-> [!IMPORTANT]
-> After you change the SDK, run `bun install` in each plugin folder that uses it. Bun copies a
-> linked package into `node_modules`, so the plugin keeps the old copy until you install again.
 
 ## A small plugin
 
